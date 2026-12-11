@@ -2965,7 +2965,9 @@ function countBasis(st){
   for(const r of inv)by[normCode(r.code)]={onHand:r.onHand,avg:r.avgCost,provider:r.provider||""};
   const rows=[];const seen={};
   for(const p of st.catalogue){
-    if(p.stocked===false)continue;                 /* till buttons and the like hold no stock */
+    /* till buttons and the like hold no stock. Marked as seen, so the pass below doesn't bring
+       one back as "moved but never catalogued" just because it has movements in the ledger */
+    if(p.stocked===false){seen[normCode(p.code)]=1;continue;}
     const k=normCode(p.code);const d=by[k]||{onHand:0,avg:null,provider:""};
     const cc=(p.cost!=null&&p.cost!=="")?+p.cost:null;
     const own=(p.supplier||"").trim();
@@ -3040,13 +3042,16 @@ function CountPanel({st,act,show}){
     const qi=H.findIndex(h=>h==="counted"||h==="count"||h==="countedqty"||h==="actual");
     if(ci<0||qi<0){setErr("Need a 'Product code' column and a 'Counted' column — download the sheet.");return;}
     const known={};for(const b of basis)known[normCode(b.code)]=1;
-    let n=0,miss=0;
+    const off={};for(const p of st.catalogue)if(p.stocked===false)off[normCode(p.code)]=1;
+    let n=0,miss=0,nst=0;
     for(let i=1;i<rws.length;i++){const r=rws[i]||[];const code=String(r[ci]==null?"":r[ci]).trim();
       if(!code)continue;const raw=r[qi];
       if(raw==null||String(raw).trim()==="")continue;
-      if(!known[normCode(code)]){miss++;continue;}
+      const k=normCode(code);
+      if(!known[k]){if(off[k])nst++;else miss++;continue;}
       act.setCountLine(code,{counted:String(raw).trim()});n++;}
-    setErr(miss?(num(miss)+" row"+(miss>1?"s were":" was")+" skipped — not in the catalogue or the ledger."):"");
+    setErr([miss?num(miss)+" row"+(miss>1?"s were":" was")+" skipped — not in the catalogue or the ledger.":"",
+      nst?num(nst)+" row"+(nst>1?"s were":" was")+" skipped — not stock-tracked.":""].filter(Boolean).join(" "));
     show("Read "+n+" counted line"+(n===1?"":"s")+" from the sheet",true);}
   function onFile(e){const f=e.target.files&&e.target.files[0];if(!f)return;setErr("");setFn(f.name);
     const nm=(f.name||"").toLowerCase();const rd=new FileReader();rd.onerror=()=>setErr("Couldn't read the file.");
